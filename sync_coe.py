@@ -41,8 +41,51 @@ def fetch_csv(card_id):
     return header, body
 
 
+# Metabase sends a question's ORIGINAL column names to scripts, but a CSV downloaded from the
+# browser uses the column TITLES set in the question. Where a question has renamed titles, map the
+# original names to the titles the dashboards were built with. (A name is only renamed when the
+# title is not already present.)
+RENAMES = {
+    650: {"original_invoice_number": "invoice_number"},
+    725: {"tenure_in_days": "tenure_in_days_system", "order_amount": "order_amount_before_tax",
+          "CM": "CM_before_tax", "marketing_expense": "marketing_expense_before_tax",
+          "credit_cost": "credit_cost_calculated", "logistic_cost": "logistic_cost_before_tax",
+          "ordered_weight": "ordered_weight (kg)", "NM": "NM_before_tax"},
+}
+_TEXT_CACHE = {}
+
+
 def fetch_text(card_id):
-    """Return a Metabase question's results as CSV text (unformatted values)."""
+    """Return a Metabase question's results as CSV text, with column names mapped (see RENAMES)."""
+    if card_id not in _TEXT_CACHE:
+        text = _download(card_id)
+        lines = text.split("\n", 1)
+        head = next(csv.reader(io.StringIO(lines[0])))
+        ren = RENAMES.get(card_id, {})
+        new = [ren[h] if h in ren and ren[h] not in head else h for h in head]
+        if new != head:
+            buf = io.StringIO()
+            csv.writer(buf, lineterminator="").writerow(new)
+            text = buf.getvalue() + ("\n" + lines[1] if len(lines) > 1 else "")
+        _TEXT_CACHE[card_id] = text
+    return _TEXT_CACHE[card_id]
+
+
+def check_columns(specs):
+    """Download every question a dashboard needs and check all their columns before building,
+    so one run reports every missing column at once. specs: [(card_id, [columns]), ...]"""
+    problems = []
+    for card_id, needed in specs:
+        head = next(csv.reader(io.StringIO(fetch_text(card_id))))
+        missing = [c for c in needed if c not in head]
+        if missing:
+            problems.append(f"Question {card_id} is missing column(s): {', '.join(missing)}. "
+                            f"Columns it returned: {', '.join(head)}")
+    if problems:
+        raise RuntimeError(" || ".join(problems))
+
+
+def _download(card_id):
     if card_id in LOCAL_CSV:
         text = open(LOCAL_CSV[card_id], encoding="utf-8-sig", newline="").read()
     else:
@@ -198,6 +241,7 @@ def build_buyers(today):
                sales person, collection person or buyer Oracle code (the only rows the cards count).
     CREDIT <-  question 846 'Buyers Last Invoice Date + Credit Limit': buyers that have a credit limit,
                for the Inactive Buyers card. Dates in India time."""
+    check_columns([(650, BUYER_COLS), (846, CREDIT_COLS)])
     header, body = fetch_csv(650)
     require(650, header, BUYER_COLS)
     if not body:
@@ -363,12 +407,25 @@ def build_buyer_orders(today):
     def dt(v):
         return ist_date(v) or None
 
+    kinds = ("CM", "NM", "MACC")
+    c725 = ["order_id", "order_date", "order_status", "enquiry_id", "region", "platform",
+            "commodity_type", "commodity_name", "buyer_organisation_id", "sales_person",
+            "collection_manager_name", "payment_type", "payment_term_type", "IFC_days", "IBC_days",
+            "tenure_in_days_system", "order_amount_before_tax", "CM_before_tax",
+            "marketing_expense_before_tax", "credit_cost_calculated", "MACC"]
+    c831 = ["enquiry_id", "order_id", "order_date", "order_status", "region", "platform",
+            "commodity_type", "commodity_name", "buyer_organisation_id", "sales_person",
+            "collection_manager_name"] + [f"{p}{k}{s}" for k in kinds for p, s in
+            (("projected_", ""), ("actual_", ""), ("", "_difference"), ("", "_difference_pct"))]
+    c836 = ["order_id", "net_revenue", "GM", "CM", "marketing_expense", "marketing_ratio_over_cm", "NM", "marketing_flag"]
+    c631 = ["enquiry_id", "enquiry_date", "expiry_date", "enquiry_status", "platform", "region",
+            "commodity_type", "commodity_name", "buyer_organisation_id", "buyer_organisation_name",
+            "sales_person_name", "supply_person_name", "order_id", "item_id", "item_required_weight",
+            "item_target_price"]
+    check_columns([(725, c725), (831, c831), (836, c836), (714, BO_COLS), (631, c631)])
+
     # ---- 725: order level CM & MACC
-    q725 = frame(725, ["order_id", "order_date", "order_status", "enquiry_id", "region", "platform",
-                       "commodity_type", "commodity_name", "buyer_organisation_id", "sales_person",
-                       "collection_manager_name", "payment_type", "payment_term_type", "IFC_days", "IBC_days",
-                       "tenure_in_days_system", "order_amount_before_tax", "CM_before_tax",
-                       "marketing_expense_before_tax", "credit_cost_calculated", "MACC"],
+    q725 = frame(725, c725,
                  numeric={"IFC_days", "IBC_days", "tenure_in_days_system", "order_amount_before_tax",
                           "CM_before_tax", "marketing_expense_before_tax", "credit_cost_calculated", "MACC"})
 
@@ -398,11 +455,7 @@ def build_buyer_orders(today):
     print(f"   725: {len(q725)} orders, {len(proj)} with projected CM or MACC below 0, {len(open_)} open > 30 days")
 
     # ---- 831: projected vs actual
-    kinds = ("CM", "NM", "MACC")
-    q831 = frame(831, ["enquiry_id", "order_id", "order_date", "order_status", "region", "platform",
-                       "commodity_type", "commodity_name", "buyer_organisation_id", "sales_person",
-                       "collection_manager_name"] + [f"{p}{k}{s}" for k in kinds for p, s in
-                       (("projected_", ""), ("actual_", ""), ("", "_difference"), ("", "_difference_pct"))],
+    q831 = frame(831, c831,
                  numeric={f"{p}{k}{s}" for k in kinds for p, s in
                           (("projected_", ""), ("actual_", ""), ("", "_difference"), ("", "_difference_pct"))})
     fac = {k: pct_factor([(r[f"{k}_difference_pct"], r[f"{k}_difference"] / abs(r[f"projected_{k}"]))
@@ -422,8 +475,7 @@ def build_buyer_orders(today):
     print(f"   831: {len(q831)} orders, {len(pva)} with actual 5% or more below projected")
 
     # ---- 836: marketing cost vs CM
-    q836 = frame(836, ["order_id", "net_revenue", "GM", "CM", "marketing_expense", "marketing_ratio_over_cm",
-                       "NM", "marketing_flag"],
+    q836 = frame(836, c836,
                  numeric={"net_revenue", "GM", "CM", "marketing_expense", "marketing_ratio_over_cm", "NM"})
     f836 = pct_factor([(r["marketing_ratio_over_cm"], r["marketing_expense"] / r["CM"]) for r in q836
                        if r["marketing_ratio_over_cm"] and r["marketing_expense"] and r["CM"]], "marketing_ratio_over_cm")
@@ -488,10 +540,7 @@ def build_buyer_orders(today):
           f"keeping {len(kept)} rows of {len(keep)} orders with an issue")
 
     # ---- 631: enquiries open more than 15 days
-    q631 = frame(631, ["enquiry_id", "enquiry_date", "expiry_date", "enquiry_status", "platform", "region",
-                       "commodity_type", "commodity_name", "buyer_organisation_id", "buyer_organisation_name",
-                       "sales_person_name", "supply_person_name", "order_id", "item_id", "item_required_weight",
-                       "item_target_price"], numeric={"item_required_weight", "item_target_price"})
+    q631 = frame(631, c631, numeric={"item_required_weight", "item_target_price"})
     enq = {}
     for r in q631:
         if r["enquiry_status"] not in ("ACTIVE", "CREATED", "EXPIRED"):
@@ -560,7 +609,8 @@ def main(argv):
             print(f"   updated, data as of {today}")
         except Exception as e:
             failed.append(name)
-            print(f"   NOT UPDATED: {e}")
+            for msg in str(e).split(" || "):
+                print(f"   NOT UPDATED: {msg}")
     if failed:
         sys.exit(f"Finished with errors. Not updated: {', '.join(failed)} (they keep their previous data).")
     print("All done.")
