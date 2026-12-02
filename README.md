@@ -1,6 +1,6 @@
-# COE Dashboards – Central of Excellence, Data Quality Check
+# COE Dashboards – Centre of Excellence, Data Quality Check
 
-Six data quality dashboards, refreshed automatically from Metabase every day at **10:00 AM India time**:
+Six data quality dashboards, refreshed automatically from Metabase every day at **10:00 AM India time** :
 
 **https://snehaagrawal21.github.io/coe-dashboards/**
 
