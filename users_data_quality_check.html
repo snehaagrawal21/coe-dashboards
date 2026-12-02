@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Users – Data Quality Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --surface-2: #f6f8fa;
+  --ink: #16202a;
+  --ink-2: #51606e;
+  --line: #d6dde3;
+  --steel: #3d5a73;
+  --ok: #1d7f47;
+  --ok-tint: #e3f3ea;
+  --warn: #a8670c;
+  --warn-tint: #fbf0dc;
+  --bad: #b8322a;
+  --bad-tint: #fbe6e4;
+  --focus: #2f6fb0;
+  --shadow: 0 1px 2px rgba(22, 32, 42, .06);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.wrap { max-width: 1400px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 40px) 56px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 22px; }
+h1 { font-size: clamp(26px, 3vw, 34px); font-weight: 600; letter-spacing: -.01em; margin: 0; }
+.asof { color: var(--ink-2); font-size: 13px; }
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 14px 0 12px; margin-top: -14px; border-bottom: 1px solid transparent; }
+.top.stuck { border-bottom-color: var(--line); }
+.top-left { display: grid; gap: 2px; }
+.nav { display: flex; gap: 8px; align-items: center; }
+.nav .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); }
+.nav .btn svg { width: 14px; height: 14px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled:hover { border-color: var(--line); }
+.btn-reset { border-color: var(--steel); color: var(--steel); }
+
+/* Screen 1: cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+.card {
+  position: relative; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px 20px 18px 26px; box-shadow: var(--shadow);
+  display: grid; gap: 4px; overflow: hidden;
+  transition: border-color .15s;
+}
+.card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--status, var(--line)); }
+.card:hover { border-color: var(--ink-2); }
+.card[aria-pressed="true"] { border-color: var(--status); box-shadow: inset 0 0 0 1px var(--status); }
+.card-label { font-weight: 600; font-size: 15px; }
+.card-num { font-size: clamp(40px, 5vw, 54px); font-weight: 600; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--status); }
+.card-sub { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.inv { position: absolute; top: 12px; right: 12px; z-index: 2; }
+.inv-btn {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2);
+  font-size: 13px; font-weight: 700; font-style: italic; font-family: Georgia, serif; cursor: help;
+}
+.inv:hover .inv-btn, .inv:focus-within .inv-btn { border-color: var(--ink-2); color: var(--ink); }
+.inv-tip {
+  position: absolute; top: calc(100% + 6px); right: 0; white-space: nowrap;
+  background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 500;
+  padding: 6px 10px; border-radius: 6px; font-variant-numeric: tabular-nums;
+  opacity: 0; pointer-events: none; transform: translateY(-2px); transition: opacity .12s, transform .12s;
+}
+.inv:hover .inv-tip, .inv:focus-within .inv-tip { opacity: 1; transform: none; }
+.bucket { position: relative; padding-right: 46px; }
+.bucket .inv { top: 50%; right: 10px; margin-top: -13px; }
+.s-ok { --status: var(--ok); }
+.s-warn { --status: var(--warn); }
+.s-bad { --status: var(--bad); }
+
+/* Panels */
+.panel { margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; box-shadow: var(--shadow); }
+.crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2); margin-bottom: 10px; }
+.crumbs button { background: none; border: 0; padding: 0; cursor: pointer; color: var(--steel); text-decoration: underline; text-underline-offset: 2px; }
+.crumbs .sep { opacity: .6; }
+h2 { font-size: 20px; font-weight: 600; margin: 0; }
+.note { color: var(--ink-2); font-size: 13px; margin: 4px 0 0; }
+
+/* Buckets */
+.buckets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin: 14px 0 6px; max-width: 640px; }
+.bucket {
+  cursor: pointer; text-align: left; background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: center;
+}
+.bucket:hover { border-color: var(--ink-2); }
+.bucket[aria-pressed="true"] { background: var(--surface); border-color: var(--steel); box-shadow: inset 0 0 0 1px var(--steel); }
+.bucket-n { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: var(--line); color: var(--ink); }
+.bucket[aria-pressed="true"] .bucket-n { background: var(--steel); color: var(--surface); }
+.bucket-name { font-weight: 600; }
+.bucket-stat { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.bucket-stat b { color: var(--ink); font-weight: 600; }
+
+/* Tables */
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 10px 12px; margin: 14px 0 4px; padding: 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
+.fld { display: grid; gap: 4px; min-width: 0; }
+.fld > span { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.fld input, .fld select { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 13px; }
+.fld input.on, .fld select.on { border-color: var(--steel); box-shadow: inset 0 0 0 1px var(--steel); }
+.fld-range { grid-column: span 2; }
+.fld-range .pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; color: var(--ink-2); font-size: 12px; }
+@media (max-width: 480px) { .fld-range { grid-column: auto; } }
+.fld-cap { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.fld-range { grid-column: span 2; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; }
+.chip { cursor: pointer; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 12px; font-weight: 500; }
+.chip:hover { border-color: var(--ink-2); }
+.chip[aria-pressed="true"] { background: var(--steel); border-color: var(--steel); color: var(--surface); }
+.actions { display: flex; gap: 8px; }
+.btn-apply { background: var(--steel); border-color: var(--steel); color: var(--surface); font-weight: 600; min-width: 84px; }
+.btn-apply:hover:not(:disabled) { filter: brightness(1.1); border-color: var(--steel); }
+.btn-apply:disabled { background: var(--surface-2); color: var(--ink-2); border-color: var(--line); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 14px 0 10px; }
+.search { min-width: min(100%, 300px); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.btn { cursor: pointer; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 13px; font-weight: 500; }
+.btn:hover { border-color: var(--ink-2); }
+.scroll { max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th {
+  position: sticky; top: 0; z-index: 1; background: var(--surface-2);
+  text-align: left; font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--line);
+  white-space: nowrap; cursor: pointer; user-select: none;
+}
+th[aria-sort="ascending"]::after { content: " ▲"; font-size: 10px; color: var(--ink-2); }
+th[aria-sort="descending"]::after { content: " ▼"; font-size: 10px; color: var(--ink-2); }
+td { padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+.num { text-align: right; }
+.miss { color: var(--bad); font-weight: 600; }
+.clickable tbody tr { cursor: pointer; }
+.clickable tbody tr:hover td { background: var(--surface-2); }
+.empty { padding: 28px 16px; color: var(--ink-2); text-align: center; }
+.hint { color: var(--ink-2); font-size: 13px; padding: 18px 0 4px; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel { animation: rise .2s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+</style>
+<style>
+.cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.summary { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 16px; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.buckets.wide { max-width: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.summary b { color: var(--ink); font-weight: 600; }
+
+/* ---------- Look matched to the All Dashboards home page ---------- */
+:root {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #f7f8fb;
+  --ink: #2a2f3a;
+  --ink-2: #6b7280;
+  --head: #3a4f66;
+  --line: #e3e6ee;
+  --steel: #4a6a8c;
+  --steel-tint: #e7eef6;
+  --ok: #5e9a78;
+  --ok-tint: #eaf3ee;
+  --warn: #bf9a52;
+  --warn-tint: #f8f1e2;
+  --bad: #c07a72;
+  --bad-tint: #f8ebe9;
+  --focus: #7c8fd6;
+  --shadow: 0 1px 2px rgba(31, 53, 80, .05);
+}
+body, button, input, select, table, .btn, .chip, .fld input, .fld select {
+  font-family: "Times New Roman", Times, Georgia, serif;
+}
+body { font-size: 17px; line-height: 1.4; }
+.wrap { padding-top: 18px; }
+.top { margin-bottom: 14px; align-items: center; }
+.asof { font-size: 15px; color: var(--ink-2); letter-spacing: .02em; }
+.btn { font-size: 15px; border-radius: 999px; padding: 7px 16px; }
+.nav .btn { border-color: var(--line); color: var(--steel); }
+.btn:hover { border-color: #9fb2c9; }
+.btn-reset { border: 1.5px solid var(--steel); }
+.btn-reset:hover, .nav .btn:hover:not(:disabled) { background: var(--steel-tint); }
+.btn-apply { background: var(--steel); border-color: var(--steel); }
+.summary { font-size: 17px; margin-bottom: 18px; }
+.group-label { margin: 22px 0 10px; font-size: 14px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #7f8b99; }
+.summary + .group-label { margin-top: 4px; }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.card { border-color: var(--line); border-radius: 10px; background: var(--surface); }
+.card::before { width: 5px; opacity: .85; }
+.card:hover { border-color: #9fb2c9; box-shadow: 0 4px 14px rgba(31, 53, 80, .08); }
+.card-label { font-size: 17px; font-weight: 700; color: var(--head); letter-spacing: .02em; }
+.card-num { font-size: clamp(42px, 5vw, 54px); font-weight: 700; letter-spacing: 0; }
+.card-sub { font-size: 15px; }
+.card[aria-pressed="true"] { background: var(--steel-tint); }
+.s-ok .card-num { color: var(--ok); }
+.panel { border-color: var(--line); }
+h2 { font-size: 24px; font-weight: 700; color: var(--head); letter-spacing: .02em; }
+.crumbs, .note, .hint { font-size: 15px; }
+.crumbs button { color: var(--steel); font-size: 15px; }
+.bucket { border-color: var(--line); }
+.bucket-name { font-size: 17px; color: var(--head); }
+.bucket-stat { font-size: 15px; }
+.bucket[aria-pressed="true"] { background: var(--steel-tint); }
+.fld-cap { font-size: 14px; }
+.fld input, .fld select { font-size: 15px; }
+table { font-size: 15px; }
+th { color: var(--head); font-weight: 700; }
+.miss { color: var(--bad); font-weight: 700; }
+
+/* Card colours: same shades as the Organisation dashboard */
+:root { --ok: #3d8c5f; --warn: #b3802f; --bad: #bc564e; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top" id="topbar">
+    <div class="top-left">
+      <span class="asof" id="asof"></span>
+    </div>
+    <nav class="nav" aria-label="Dashboard navigation">
+      <button class="btn" id="navBack" title="Go back (Alt + ←)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Back</button>
+      <button class="btn" id="navFwd" title="Go forward (Alt + →)" disabled>Forward<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      <button class="btn btn-reset" id="navReset" title="Back to the cards, all filters cleared">Reset</button>
+    </nav>
+  </header>
+
+  <p class="summary" id="summary"></p>
+  <p class="group-label">Mandatory Fields</p>
+  <section class="cards" id="cards"></section>
+  <p class="group-label">Targets</p>
+  <section class="cards" id="cards2"></section>
+
+  <section class="panel" id="screen2" hidden>
+    <nav class="crumbs"><button data-go="top">All cards</button><span class="sep">›</span><span id="crumb2"></span></nav>
+    <h2 id="title2"></h2>
+    <div class="buckets" id="buckets"></div>
+    <p class="hint" id="pick">Pick a bucket to see its users.</p>
+    <div id="table2wrap" hidden>
+      <p class="note" id="note2"></p>
+      <div class="filters" id="filters2"></div>
+      <div class="toolbar">
+        <span class="actions"><button class="btn btn-apply" id="apply2" disabled>Apply</button><button class="btn" id="clear2">Clear filters</button></span>
+        <button class="btn" id="dl2">Download CSV</button>
+      </div>
+      <div class="scroll"><table id="table2"><thead></thead><tbody></tbody></table>
+        <div class="empty" id="empty2" hidden></div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ---------- Edge-case users: blank is expected, not counted on the cards ---------- */
+const EDGE_CASES = {
+  reporting_managers: ['UCvmx9smX', 'UlWWETxLo'], // Founders: Raghavendra Pratap Singh, Aman Tibrewal
+  manager_name: ['UCvmx9smX', 'UlWWETxLo'],
+};
+// Edge cases on every card (shared, demo and system accounts)
+const EDGE_ALL_CARDS = ['UlqbJT-2465', 'UVMRkL-7664', 'UGWW8H-5713']; // Demo Supply Admin, Sales Admin, tech
+
+/* ---------- Sales admins who are not treated as SALES_ADMIN for target checks ---------- */
+const SALES_HEAD_IDS = ['UZnQU8kCV', 'UOTX5J-26940', 'U17OEA-9587', 'UiFxJW-2497', 'UBia8HOmM', 'UJNP6G-2267', 'UOHLGF8wA', 'UhfXss-3601'];
+const SOLAR_IDS = ['U0eNsn-16916', 'UEGqeU-17849'];
+const PRODUCT_IDS = ['UIl5FS-7906'];
+
+/* ---------- Thresholds for the card colour ---------- */
+const WARN_MAX = 10; // user count: 0 = green, 1–10 = yellow, more than 10 = red
+
+/* ---------- Data: Metabase question "all active users" (active admins, roles other than ORG_ADMIN / ORG_MANAGER) ---------- */
+let RAW = {"cols": ["User ID", "Employee Code", "Full Name", "Mobile Number", "Email ID", "Role", "Sub Role", "Reporting Managers", "Manager Name", "Departments", "Monthly Target", "8/2025_target", "9/2025_target", "10/2025_target", "11/2025_target", "12/2025_target", "1/2026_target", "2/2026_target", "4/2026_target", "5/2026_target", "6/2026_target", "8/2026_target", "9/2026_target", "10/2026_target"], "rows": [["UCvmx9smY", "MB-0055", "Pragati Tiwari", "918871587952", "pragati.tiwari@metalbook.co.in", "ADMIN", "MANAGER", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "MARKETING", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UnvvYF-0945", "MB-0125", "Phool Chand", "918172952499", "phool.chand@metalbook.co.in", "ADMIN", "EXECUTIVE", "UUSjJWdD5, UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Gaurav Singh", "LOGISTICS", "0", null, null, null, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UIGqvs-4329", "IN-037", "Jaisika Lamba", "918619803546", "jaisika.lamba@metalbook.co.in", "ADMIN", "EXECUTIVE", "UIpHJp9Tg, UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Zafar Mehdi", "TECH", "0", null, null, null, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UtNyOW-8032", "MB-0163", "Shubham Sajwan", "917065580154", "shubham.sajwan1@metalbook.com", "ADMIN", "PORTAL", "Uzf5KtUqI, UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Aamir Khan", "ACCOUNTS", "0", null, null, null, null, null, null, null, null, "0", null, "0", "0", "0"], ["UCeQWx-2792", "MB-0076", "Nikhil Kumar Singh", "919155971797", "nikhil.kumar@metalbook.co.in", "ADMIN", "DEPARTMENT_HEAD", "UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Gaurav Bansal", "ACCOUNTS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["U8mjKZ-0499", "MB-0188", "Achint Mehrotra", "918384097572", "Achint.mehrotra@metalbook.co.in", "ADMIN", "EXECUTIVE", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "SALES", "0", null, null, null, null, null, null, null, "0", "0", "0", "0", "0", "0"], ["UJXGiV-8146", "MB-0189", "Divya Choudhary", "919718794738", "divya.choudhary@metalbook.co.in", "ADMIN", "EXECUTIVE", "Uzf5KtUqI, UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Aamir Khan", "ACCOUNTS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["U0Noay-9465", "MB-0213", "Vaibhav Verma", "919266083036", "vaibhav.verma@metalbook.co.in", "ADMIN", "EXECUTIVE", "UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Gaurav Bansal", "ACCOUNTS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UFXKBZ-80816", "MB-0268", "Mannu Chaulia", "917583981120", "mannu.chaulia@metalbook.com", "ADMIN", "EXECUTIVE", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "TECH", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UUw67j-31977", "MB-0267", "Manjit Kumar Singh", "917054251197", "manjit.singh@metalbook.com", "ADMIN", "EXECUTIVE", "UrziTB-1914, ULKJoqSVZ, UCvmx9smX", "MD Shadab Alam", "ANALYTICS", "0", null, null, null, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UMY5lJ-41396", "MB-0319", "Imran Khan", "919818766148", "imran.khan@metalbook.com", "ADMIN", "EXECUTIVE", "UUSjJWdD5, UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Gaurav Singh", "LOGISTICS", "0", null, null, null, null, null, null, null, "0", "0", null, "0", "0", "0"], ["UvaHNM-11142", "MB-0315", "Shrey Sood", "919310996306", "shrey.sood@metalbook.com", "ADMIN", "DEPARTMENT_HEAD", "UCvmx9smX", "Raghavendra Pratap Singh", "ANALYTICS", "0", null, null, null, null, null, null, null, "0", "0", "0", "0", "0", "0"], ["Uzf5KtUqI", "MB-0018", "Aamir Khan", "918178131882", "aamir.khan@mealbook.co.in", "FINANCE_ADMIN", "MANAGER", "UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Gaurav Bansal", "ACCOUNTS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UAZbqF-4250", "MB-0091", "Dipti thakur", "918800725643", "dipti.thakur@metalbook.co.in", "FINANCE_ADMIN", "MANAGER", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UBHgrG-4289", "MB-0117", "Sarvdeep Chauhan", "918130706743", "sarvdeep.chauhan@metalbook.co.in", "FINANCE_ADMIN", "COLLECTION_HEAD", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["Uv2iVn-2114", "MB-0149", "Kareena Chaudhary", "917303094904", "kareena.chaudhary@metalbook.co.in", "FINANCE_ADMIN", "COLLECTION_MANAGER", "UBHgrG-4289, UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Sarvdeep Chauhan", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UCeHiT-9888", "MB-0077", "Pardeep Ruhil", "918930404050", "pradeep.ruhil@metalbook.co.in", "FINANCE_ADMIN", "COLLECTION_MANAGER", "UBHgrG-4289, UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Sarvdeep Chauhan", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UKwFOu-1182", "MB-0208", "Raj Kumar Behera", "917205345619", "rajkumar.behera@metalbook.com", "FINANCE_ADMIN", "PORTAL", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "CREDIT_AND_RISK", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["Uglfij-6035", "MB-0205", "Kunal Mittal", "919872731897", "kunal.mittal@metalbook.co.in", "FINANCE_ADMIN", "EXECUTIVE", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["URLi4l-0144", "MB-0217", "Abhishek Tekriwal", "919898989899", "abhishek.t@metalbook.co.in", "FINANCE_ADMIN", "EXECUTIVE", "UlWWETxLo, UCvmx9smX", "Aman Tibrewal", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["Uvm1FR-7364", "MB-0198", "Priya Sharma", "918383991005", "priya.sharma@metalbook.co.in", "FINANCE_ADMIN", "EXECUTIVE", "Uzf5KtUqI, UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Aamir Khan", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["Ut8AdE-0193", "MB-0103", "Rahul Arya", "918527881079", "rahul.arya@metalbook.co.in", "FINANCE_ADMIN", "EXECUTIVE", "Uzf5KtUqI, UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Aamir Khan", "ACCOUNTS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UC7lFk-5374", "MB-0201", "Anirudh Bhan", "917678635161", "anirudh.bhan@metalbook.co.in", "FINANCE_ADMIN", "MANAGER", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UepJ0I-7094", "MB-0206", "Anubhav Sharma", "919971997297", "anubhav.sharma@metalbook.co.in", "FINANCE_ADMIN", "MANAGER", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UJONTm-7354", "MB-0173", "Saurabh Kumar", "919304353038", "saurabh.kumar@metalbook.co.in", "FINANCE_ADMIN", "EXECUTIVE", "UAZbqF-4250, UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Dipti thakur", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UtK4FG-0870", "MB-0248", "Himanshi Verma", "919990845468", "himanshi.verma@metalbook.co.in", "FINANCE_ADMIN", "EXECUTIVE", "UJfHfU-6161, UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Arul Kumar", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UOYBBD-8384", "MB-0059", "Gaurav Bansal", "919253099457", "gaurav.bansal@metalbook.co.in", "FINANCE_ADMIN", "DEPARTMENT_HEAD", "UnKmXU-6690, UCvmx9smX", "Mayank Kumar Agarwal", "ACCOUNTS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UFHREu-6962", "MB-0062", "Himanshu Parashar", "917827665388", "himanshu.parashar@metalbook.co.in", "FINANCE_ADMIN", "MANAGER", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UpHvRl-93463", "MB-0333", "Kapil Gupta", "919462660418", "kapil.gupta@metalbook.com", "FINANCE_ADMIN", "EXECUTIVE", "Uzf5KtUqI, UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Aamir Khan", "ACCOUNTS", "0", null, null, null, null, null, null, null, null, null, "0", "0", "0", "0"], ["UUSjJWdD5", "MB-0046", "Gaurav Singh", "918962601303", "gaurav.singh@metalbook.co.in", "LOGISTICS_ADMIN", "MANAGER", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "LOGISTICS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["U9nHkT28J", "MB-0033", "Rakesh Ojha", "917008853686", "rakesh.ojha@metalbook.co.in", "LOGISTICS_ADMIN", "EXECUTIVE", "UUSjJWdD5, UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Gaurav Singh", "LOGISTICS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["Uj6gjp-7291", "MB-0175", "Shivam Sharma", "919868835544", "shivam.sharma@metalbook.co.in", "LOGISTICS_ADMIN", "EXECUTIVE", "UUSjJWdD5, UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Gaurav Singh", "LOGISTICS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UpEqZb-6328", "MB-0235", "Himanshu Vashisht", "919588379114", "himanshu.vashisht@metalbook.co.in", "LOGISTICS_ADMIN", "EXECUTIVE", "UUSjJWdD5, UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Gaurav Singh", "LOGISTICS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["U0WIaF-57533", "MB-0301", "Puneet Kumar Bhati", "918010190008", "puneet.bhati@metalbook.com", "LOGISTICS_ADMIN", "MANAGER", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", null, null, null, null, null, null, "0", "0", "0", "0", "0", "0", "0"], ["UoFv2P-33171", "MB-0339", "Yelamoni Rajender", "918555932270", "yelamoni.rajender@metalbook.com", "LOGISTICS_ADMIN", "MANAGER", "UUSjJWdD5, UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Gaurav Singh", "LOGISTICS", "0", null, null, null, null, null, null, null, null, null, "0", "0", "0", "0"], ["UBcH5E-11049", "MB-0304", "Shivam Kataria", "919368657987", "shivam.kataria@metalbook.com", "LOGISTICS_ADMIN", "EXECUTIVE", "Uk0XUt-8849, UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Amit Kumar Nath", "LOGISTICS", "0", null, null, null, null, null, null, null, null, null, null, null, null, null], ["UoP2mFC5Q", "MB-0012", "Ankit Mittal", "917985079178", "ankit.mittal@metalbook.co.in", "OPERATIONS_ADMIN", "DEPARTMENT_HEAD", "ULKJoqSVZ, UCvmx9smX", "Manish Bajaj", "OPERATIONS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UwSP0skwa", "MB-0041", "Neelam Rai", "919310061344", "neelam.rai@metalbook.com", "OPERATIONS_ADMIN", "EXECUTIVE", "UoP2mFC5Q, ULKJoqSVZ, UCvmx9smX", "Ankit Mittal", "OPERATIONS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["Uwq0xF-3633", "MB-0050", "Kishan Kumar", "917011850614", "kishan.kumar@metalbook.co.in", "OPERATIONS_ADMIN", "EXECUTIVE", "UoP2mFC5Q, ULKJoqSVZ, UCvmx9smX", "Ankit Mittal", "OPERATIONS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UL5hEq-7549", "MB-0139", "Mukesh Shukla", "919911237633", "mukesh.shukla@metalbook.co.in", "OPERATIONS_ADMIN", "EXECUTIVE", "UoP2mFC5Q, ULKJoqSVZ, UCvmx9smX", "Ankit Mittal", "OPERATIONS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UqLxRy-1639", "MB-0124", "Soban Ali", "918744065528", "soban.ali@metalbook.co.in", "OPERATIONS_ADMIN", "EXECUTIVE", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", null, null, null, null, null, null, null, null, "0", "0", "0", "0", "0"], ["Uvz1gU-6340", "MB-0107", "Achintya Sharma", "919911965501", "achintya.sharma@metalbook.co.in", "OPERATIONS_ADMIN", "EXECUTIVE", "UoP2mFC5Q, ULKJoqSVZ, UCvmx9smX", "Ankit Mittal", "OPERATIONS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UG78Cr-9783", "MB-0230", "Deepak Kumar", "919310463072", "deepak.kumar@metalbook.co.in", "OPERATIONS_ADMIN", "SITE_MANAGER", "UoP2mFC5Q, ULKJoqSVZ, UCvmx9smX", "Ankit Mittal", "OPERATIONS", "0", null, null, null, null, "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UIxbmV-3172", "MB-0249", "Shubham Singh", "918826875202", "shubham.singh@metalbook.co.in", "OPERATIONS_ADMIN", "EXECUTIVE", "UoP2mFC5Q, ULKJoqSVZ, UCvmx9smX", "Ankit Mittal", "OPERATIONS", "0", null, null, null, null, null, "0", "0", "0", "0", "0", "0", "0", "0"], ["UoUBDp-7081", "MB-0254", "Harish Rawat", "917503970618", "harish.rawat@metalbook.co.in", "OPERATIONS_ADMIN", "EXECUTIVE", "UoP2mFC5Q, ULKJoqSVZ, UCvmx9smX", "Ankit Mittal", "OPERATIONS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UiHbfU-73050", "MB-0292", "Sushant Pratap Singh", "919026099412", "sushant.singh@metalbook.com", "OPERATIONS_ADMIN", "COLLECTION_MANAGER", "UnKmXU-6690, UCvmx9smX", "Mayank Kumar Agarwal", "LEGAL_AND_COMPLIANCE", "0", null, null, null, null, null, null, null, null, null, "0", "0", "0", "0"], ["UePf3X-64314", "IN-0185", "Nandni Agarwal", "919617781990", "nandni.agarwal@metalbook.com", "OPERATIONS_ADMIN", "EXECUTIVE", "Uzf5KtUqI, UOYBBD-8384, UnKmXU-6690, UCvmx9smX", "Aamir Khan", "ACCOUNTS", "0", null, null, null, null, null, null, null, null, null, null, null, null, "0"], ["UZnQU8kCV", "MB-0024", "Ajay Kumar Pandey", "919336586392", "ajay.pandey@metalbook.co.in", "SALES_ADMIN", "REGIONAL_HEAD", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "SALES", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UOHLGF8wA", "MB-0036", "Samir kumar Sarangi", "919650064946", "sameer.sarangi@metalbook.com", "SALES_ADMIN", "BUSINESS_HEAD", "ULKJoqSVZ, UCvmx9smX", "Manish Bajaj", "SALES", "1", "0", "0", "0", "0", "0", "0", "0", "1", "1", "1", "1", "0", "0"], ["UBia8HOmM", "MB-0040", "Manas Kumar Mohanty", "917978986251", "manas.mohanty@metalbook.co.in", "SALES_ADMIN", "REGIONAL_HEAD", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "SALES", "0", "10", "16", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UGfmdw-7751", "MB-0073", "Aditya Narayan Das", "916370593149", "aditya@metalbook.co.in", "SALES_ADMIN", "STATE_HEAD", "UBia8HOmM, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Manas Kumar Mohanty", "SALES", "6", "4", "4", "12", "12", "11", "9", "8", "7", "7", null, "5", "6", "6"], ["UiFxJW-2497", "MB-0100", "Mamta Singh", "918840575870", "mamta.singh@metalbook.co.in", "SALES_ADMIN", "REGIONAL_HEAD", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "SALES", "0", "3", "3", "3", "3", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["U17OEA-9587", "MB-0141", "Harsh Khandelwal", "917023166821", "harsh.khandelwal@metalbook.co.in", "SALES_ADMIN", "REGIONAL_HEAD", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "SALES", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["U3S19S-4742", "MB-0159", "Amit Jain", "919166069178", "amit.jain@metalbook.co.in", "SALES_ADMIN", "MANAGER", "UZnQU8kCV, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Ajay Kumar Pandey", "SALES", "8", "6", "6", "6", "6", "5.5", "7", "8", "10", "10", "8.5", "8", "8", "8"], ["UVMRkL-7664", null, "Sales Admin", "919999999991", null, "SALES_ADMIN", "EXECUTIVE", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", null, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UCERxo-8111", "MB-0153", "Smruti Ranjan Mohanty", "917873586239", "smrutiranjan.mohanty@metalbook.co.in", "SALES_ADMIN", "MANAGER", "UiFxJW-2497, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Mamta Singh", "SALES", "3.5", "2", "3", "3", "3", "3", "4", "3.5", "3", "3", "3", "3", "3", "3.5"], ["UxzT4n-1824", "MB-0168", "Prasanna Kamal Behera", "919658262194", "prasanna.behera@metalbook.co.in", "SALES_ADMIN", "MANAGER", "UBia8HOmM, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Manas Kumar Mohanty", "SALES", "5", "5", "6", "10", "10", "10", "9", "8", "7", "7", "8", "5", "5", "5"], ["UhfXss-3601", "MB-0169", "Soumya Ranjan Manik", "919438644171", "soumya.manik@metalbook.co.in", "SALES_ADMIN", "BUSINESS_HEAD", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "SALES", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UfsJRM-1916", "MB-0186", "Swati Mehta", "919799812880", "swati.mehta@metalbook.com", "SALES_ADMIN", "STATE_HEAD", "UZnQU8kCV, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Ajay Kumar Pandey", "SALES", "8", "6", "6", "6", "6", "5.5", "7", "8", "11", "9", "8.5", "8", "8", "8"], ["UIl5FS-7906", "MB-0172", "Vishv Nath Pratap Singh", "917380576868", "vishvnath.singh@metalbook.co.in", "SALES_ADMIN", "EXECUTIVE", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "TECH", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UCIXVa-5647", "MB-0223", "Vishnu Kumar", "918595252887", "vishnu.kumar@metalbook.co.in", "SALES_ADMIN", "EXECUTIVE", "UhfXss-3601, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Soumya Ranjan Manik", "SALES", "4", "6", "4", "4", "6", "5.5", "3", "3", "5", "3.12", "5.03", "3", "4", "4"], ["UWym1x-5014", "MB-0224", "Sunil Babubhai Thakkar", "919081278278", "sunil.thakkar@metalbook.co.in", "SALES_ADMIN", "EXECUTIVE", "UZnQU8kCV, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Ajay Kumar Pandey", "SALES", "4", "6", "6", "5", "6", "6", "10", "5", "9", "9", "8", "4", "4", "4"], ["UyANjP-7674", "MB-0220", "Kande Venkata Sai Vishal", "919912977373", "vishal@metalbook.co.in", "SALES_ADMIN", "EXECUTIVE", "UyANjP-7674, UhfXss-3601, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Kande Venkata Sai Vishal", "SALES", "3", "2", "2", "2", "2", "2", "2", "2", "2", "2", "3", "2.5", "2.5", "2"], ["Uet14a-5166", "MB-0231", "Shiksha Bhatt", "917838104733", "shiksha.bhatt@metalbook.co.in", "SALES_ADMIN", "MANAGER", "UJNP6G-2267, UlWWETxLo, UCvmx9smX", "Rakesh Kumar Singh", "NON_FERROUS", "50", "25", "25", "30", "25", "25", "40", "40", "40", "40", "40", "60", "80", "80"], ["UJNP6G-2267", "MB-0232", "Rakesh Kumar Singh", "919289616665", "rakesh.singh@metalbook.co.in", "SALES_ADMIN", "BUSINESS_HEAD", "UlWWETxLo, UCvmx9smX", "Aman Tibrewal", "NON_FERROUS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UNrVGm-1045", "MB-0239", "Aman Kumar", "919661091791", "aman.kumar@metalbook.co.in", "SALES_ADMIN", "EXECUTIVE", "UhfXss-3601, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Soumya Ranjan Manik", "PROCUREMENT", "22", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "12.9", "10"], ["UU0EtO-0930", "MB-0242", "Adarsh Upadhyay", "919919993883", "adarsh.upadhyay@metalbook.com", "SALES_ADMIN", "STATE_HEAD", "U17OEA-9587, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Harsh Khandelwal", "SALES", "8", "4", "4", "5", "5", "5", "5", "4", "7", "7", "7", "6", "6", "7"], ["UJNyvn-9469", "MB-0241", "Pawan Kumar Singh", "918054026093", "pawan.singh@metalbook.co.in", "SALES_ADMIN", "EXECUTIVE", "U17OEA-9587, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Harsh Khandelwal", "SALES", "5", "5", "4", "4", "4", "3", "5", "5", "5", "5", null, "5", "7", "5"], ["UQVaXI-5210", "MB-0245", "Naman Kindra", "919284279843", "naman.kindra@metalbook.co.in", "SALES_ADMIN", "MANAGER", "U17OEA-9587, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Harsh Khandelwal", "SALES", "8", "5", "6", "4", "6", "6", "6", "8", "9", "8", "8", "8", "8", "10"], ["UZbHHw-8020", "MB-0229", "Swati Sikarwar", "919131105703", "swati.sikarwar@metalbook.co.in", "SALES_ADMIN", "MANAGER", "UZnQU8kCV, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Ajay Kumar Pandey", "SALES", "3", "4", "4", "3", "3", "4", "4", "3", "4", "0", "3", "4", "4", "3"], ["UScsji-55422", "MB-0277", "Nipun Kumar Mishra", "917761851229", "Nipum.mishra@metalbook.com", "SALES_ADMIN", "EXECUTIVE", "UZnQU8kCV, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Ajay Kumar Pandey", "SALES", "4", "0", "0", "3", "3", "4", "5", "3", "6", "5.5", "5", "3", "3", "4"], ["UOTX5J-26940", "MB-0287", "Amit Bali", "919560697666", "Amit.bali@metalbook.com", "SALES_ADMIN", "BUSINESS_HEAD", "UCvmx9smX", "Raghavendra Pratap Singh", "SOLAR", "0", null, null, null, null, null, "0", "0", "0", "0", "0", "0", "0", "0"], ["U0eNsn-16916", "MB-0291", "Jalaluddin Khan", "917428114974", "Jaluddin.khan@metalbook.com", "SALES_ADMIN", "EXECUTIVE", "UOTX5J-26940, UCvmx9smX", "Amit Bali", "SOLAR", "0", null, null, null, null, null, "0", "0", "10", "10", "10", "10", "0", "0"], ["Ue1vCt-30658", "MB-0306", "Srinivas Murthy A V", "917019059574", "srinivas.murthy@metalbook.com", "SALES_ADMIN", "STATE_HEAD", "U17OEA-9587, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Harsh Khandelwal", "SALES", "6", null, null, null, null, null, null, "4", "4", "5", null, "3", "4", "4"], ["UbxHmg-58601", "MB-318", "Vishal Singh", "919990400227", "vishal.singh@metabook.com", "SALES_ADMIN", "MANAGER", "UhfXss-3601, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Soumya Ranjan Manik", "SALES", "3", null, null, null, null, null, null, null, "0", "3", "4", "2.5", "4.1", "4"], ["UNqT6D-15576", "MB-0331", "Bhuvneshwar Tiwari", "917007915307", "bhuvneshwar.tiwari@metalbook.com", "SALES_ADMIN", "STATE_HEAD", "UiFxJW-2497, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Mamta Singh", "SALES", "6.5", null, null, null, null, null, null, null, null, "3", "5", "6", "6", "6.5"], ["U3hguR-01443", "MB-0340", "Pralayankar Kumar Prabhakar", "918505854912", "pralayankar.kumar@metalbook.com", "SALES_ADMIN", "MANAGER", "UhfXss-3601, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Soumya Ranjan Manik", "SALES", "3", null, null, null, null, null, null, null, null, "0", "1.5", "3", "3", "2"], ["Uv4wYp-59422", "MB-0348", "Utkarsh Yadav", "919026550400", "utkarsh.yadav@metalbook.com", "SALES_ADMIN", "MANAGER", "UQVaXI-5210, U17OEA-9587, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Naman Kindra", "SALES", "3", null, null, null, null, null, null, null, null, null, "0", "2", "2", "3"], ["U3o56F-67948", "MB-0350", "Thandala Naveen Kumar", "919676341585", "thandala.naveen@metalbook.com", "SALES_ADMIN", "STATE_HEAD", "U17OEA-9587, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Harsh Khandelwal", "SALES", "6", null, null, null, null, null, null, null, null, null, "0", "3", "4", "5"], ["U4jSog-10994", "MB-0346", "Dhanapal Dimal Raj", "919940633982", "dhanapal.raj@metalbook.com", "SALES_ADMIN", "MANAGER", "Ue1vCt-30658, U17OEA-9587, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Srinivas Murthy A V", "SALES", "2", null, null, null, null, null, null, null, null, null, "0", "2", "1.5", "2"], ["U1fiWi-32052", "MB-0356", "Himanshu singh", "916207226458", "himanshu.singh@metalbook.com", "SALES_ADMIN", "EXECUTIVE", "UBia8HOmM, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Manas Kumar Mohanty", "SALES", "1", null, null, null, null, null, null, null, null, null, null, "2", "2", "1"], ["UEGqeU-17849", "MB-0361", "Priyanka Sharma", "918810207662", "priyanka.sharma@metalbook.com", "SALES_ADMIN", "EXECUTIVE", "UOTX5J-26940, UCvmx9smX", "Amit Bali", "SALES", "0", null, null, null, null, null, null, null, null, null, null, "0", "0", "0"], ["UTwB3j-95290", "MB-0368", "Anup Kumar Behera", "917873774422", "anup.behera@metalbook.com", "SALES_ADMIN", "MANAGER", "UBia8HOmM, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Manas Kumar Mohanty", "SALES", "2", null, null, null, null, null, null, null, null, null, null, null, "0", "2"], ["U1a09m-59741", "MB-0370", "Vikaschandra Naresh Jha", "919137258004", "vikaschandra.jha@metalbook.com", "SALES_ADMIN", "MANAGER", "UZnQU8kCV, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Ajay Kumar Pandey", "SALES", "0", null, null, null, null, null, null, null, null, null, null, null, null, null], ["UCvmx9smX", "MB-0001", "Raghavendra Pratap Singh", "919654855109", "hello@metalbook.app", "SUPER_ADMIN", "FOUNDER", null, null, "MANAGEMENT", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UIpHJp9Tg", "MB-0009", "Zafar Mehdi", "919811714120", "zafar.mehdi@metalbook.app", "SUPER_ADMIN", "MANAGER", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "TECH", "0", null, null, null, null, null, null, null, "0", "0", "0", "0", "0", "0"], ["UlWWETxLo", "MB-0002", "Aman Tibrewal", "919952964114", "aman@metalbook.co.in", "SUPER_ADMIN", "FOUNDER", null, null, "MANAGEMENT", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["ULKJoqSVZ", "MB-0021", "Manish Bajaj", "919990485854", "manish.bajaj@metalbook.co.in", "SUPER_ADMIN", "DEPARTMENT_HEAD", "UCvmx9smX", "Raghavendra Pratap Singh", "MANAGEMENT", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UgvwIPDAJ", "MB-0017", "Anubhav Arora", "919650052502", "anubhav.arora@metalbook.co.in", "SUPER_ADMIN", "DEPARTMENT_HEAD", "UnKmXU-6690, UCvmx9smX", "Mayank Kumar Agarwal", "CREDIT_AND_RISK", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UGWW8H-5713", null, "tech", "919999999998", "tech@metalbook.co.in", "SUPER_ADMIN", "EXECUTIVE", "UylZOh-04425, UCvmx9smX", "Shreyansh Goyal", "TECH", "0", null, null, null, null, null, null, null, null, "0", "0", "0", "0", "0"], ["UP3RlQ-9703", "MB-0129", "Abhishek Sharma", "919654436199", "abhishek.sharma@metalbook.co.in", "SUPER_ADMIN", "DEPARTMENT_HEAD", "UlWWETxLo, UCvmx9smX", "Aman Tibrewal", "MANAGEMENT", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UrziTB-1914", "MB-0056", "MD Shadab Alam", "919821836454", "shadab@metalbook.co.in", "SUPER_ADMIN", "MANAGER", "ULKJoqSVZ, UCvmx9smX", "Manish Bajaj", "ANALYTICS", "0", null, null, null, "1", "1", "1", "1", "0", "0", "0", "0", "0", "0"], ["UN6iDw-4214", "MB-0003", "Nikhil Sirohi", "919716302824", "nikhil@metalbook.com", "SUPER_ADMIN", "DEPARTMENT_HEAD", "ULKJoqSVZ, UCvmx9smX", "Manish Bajaj", "TECH", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UnKmXU-6690", "MB-0190", "Mayank Kumar Agarwal", "919892463772", "mayank.agarwal@metalbook.com", "SUPER_ADMIN", "DEPARTMENT_HEAD", "UCvmx9smX", "Raghavendra Pratap Singh", "FINANCE", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UJfHfU-6161", "MB-0227", "Arul Kumar", "919634613213", "arul.kumar@metalbook.co.in", "SUPER_ADMIN", "DEPARTMENT_HEAD", "UgvwIPDAJ, UnKmXU-6690, UCvmx9smX", "Anubhav Arora", "CREDIT_AND_RISK", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UylZOh-04425", "MB-0015", "Shreyansh Goyal", "919718987028", "shreyansh.goyal@metalbook.com", "SUPER_ADMIN", "DEPARTMENT_HEAD", "UCvmx9smX", "Raghavendra Pratap Singh", "TECH", "0", null, null, null, null, null, null, null, null, null, "0", "0", "0", "0"], ["UeeDYR-22832", "MB-0273", "Anuj Kumar", "918285888618", "anuj.bajwan@metalbook.com", "SUPER_ADMIN", "DEPARTMENT_HEAD", "UCvmx9smX", "Raghavendra Pratap Singh", "ANALYTICS", "0", null, null, null, null, null, null, null, null, "0", "0", "0", "0", "0"], ["U2LXUY-3193", "MB-0123", "Adarsh mishra", "917982564218", "adarsh.mishra@metalbook.co.in", "SUPER_ADMIN", "EXECUTIVE", "UIpHJp9Tg, UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Zafar", "TECH", "0", null, null, null, null, null, "0", "0", "0", "0", "0", "0", "0", "0"], ["Updssl-56420", "MB-0312", "Sneha Agrawal", "918294176211", "sneha.agrawal@metalbook.com", "SUPER_ADMIN", "PORTAL", "UlWWETxLo, UCvmx9smX", "Aman Tibrewal", "ANALYTICS", "0", null, null, null, null, null, null, null, "0", "0", "0", "0", "0", "0"], ["UUo2Qo-66488", "MB-0323", "Rohit Ashok", "919718816835", "rohit.ashok@metalbook.com", "SUPER_ADMIN", "EXECUTIVE", "UeeDYR-22832, UCvmx9smX", "Anuj Kumar", "ANALYTICS", "0", null, null, null, null, null, null, null, "0", "0", "0", "0", "0", "0"], ["UsVskZ-65330", "MB-0349", "Love Ankit Sharma", "919873835757", "love.ankit1@metalbook.com", "SUPER_ADMIN", "MANAGER", "UnKmXU-6690, UCvmx9smX", "Mayank Kumar Agarwal", "FINANCE", "0", null, null, null, null, null, null, null, null, null, null, null, null, "0"], ["UYOa1p-3940", "MB-0130", "Amardeep Yadav", "918882049803", "amardeep.yadav@metalbook.co.in", "SUPPLY_ADMIN", "MANAGER", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "PROCUREMENT", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UlqbJT-2465", null, "Demo Supply Admin", "919999999993", null, "SUPPLY_ADMIN", "PORTAL", "UIpHJp9Tg, UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Zafar Mehdi", null, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["UZ0czy-4941", "MB-0275", "Harmeet Singh", "919163437109", "harmeet.singh@metalbook.co.in", "SUPPLY_ADMIN", "EXECUTIVE", "UYOa1p-3940, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Amardeep Yadav", "PROCUREMENT", "0", null, null, null, null, null, null, "0", "0", "0", null, "0", "0", "0"], ["UKKjWZ-0666", "MB-0192", "Prishita Singh", "917580804778", "prishita.singh@metalbook.co.in", "SUPPLY_ADMIN", "MANAGER", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["U3RbfF-9550", "MB-0237", "Himanshi Yadav", "919811818672", "himanshi.yadav@metalbook.co.in", "SUPPLY_ADMIN", "EXECUTIVE", "UJNP6G-2267, UlWWETxLo, UCvmx9smX", "Rakesh Kumar Singh", "NON_FERROUS", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["Uk0XUt-8849", "MB-0244", "Amit Kumar Nath", "919990399080", "amit.nath@metalbook.co.in", "SUPPLY_ADMIN", "MANAGER", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UyBzCd-77265", "MB-0296", "Kapil Singh", "918218177907", "Kapil.singh@metalbook.com", "SUPPLY_ADMIN", "EXECUTIVE", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", null, null, null, null, null, "0", "0", "0", "0", null, "0", "0", "0"], ["UVmSiR-58631", "MB-0298", "Karthik C Bidarurmath", "919986533834", "karthik.bidarurmath@metalbook.com", "SUPPLY_ADMIN", "MANAGER", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", null, null, null, null, null, "0", "0", "0", "0", null, "0", "0", "0"], ["Ub8tkj-27045", "MB-0305", "Ashit Mahatewar", "918770678070", "ashit@metalbook.com", "SUPPLY_ADMIN", "MANAGER", "UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Samir kumar Sarangi", "PROCUREMENT", "0", null, null, null, null, null, null, "0", "0", "0", "0", "0", "0", "0"], ["UNPhfC-74231", "MB-0300", "Amit Kumar", "919711089052", "amit.kumar@metalbook.com", "SUPPLY_ADMIN", "MANAGER", "UOTX5J-26940, UCvmx9smX", "Amit Bali", "SOLAR", "0", null, null, null, null, null, null, "0", "0", "0", null, "0", "0", "0"], ["UUc5sN-70268", "MB-0310", "Sonali Seth", "919818256244", "sonali.seth@metalbook.com", "SUPPLY_ADMIN", "MANAGER", "UOTX5J-26940, UCvmx9smX", "Amit Bali", "SALES", "0", null, null, null, null, null, null, null, "0", "0", "0", "0", "0", "0"], ["U6afXY-70051", "MB-0342", "S RUPESH", "918637223015", "s.rupesh@metalbook.com", "SUPPLY_ADMIN", "MANAGER", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", null, null, null, null, null, null, null, null, null, "0", "0", "0", "0"], ["UyOXwp-55164", "MB-0345", "Aman Chaudhary", "918851817349", "aman.chaudhary@metalbook.com", "SUPPLY_ADMIN", "MANAGER", "UP3RlQ-9703, UlWWETxLo, UCvmx9smX", "Abhishek Sharma", "PROCUREMENT", "0", null, null, null, null, null, null, null, null, null, "0", "0", "0", "0"], ["Uh2qoF-06397", "MB-0169", "Soumya Manik", "919090184246", "soumya.ranjan@metalbook.co.in", "SUPPLY_ADMIN", "EXECUTIVE", "UhfXss-3601, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Soumya Ranjan Manik", "PROCUREMENT", "0", null, null, null, null, null, null, null, null, null, null, null, "0", "0"], ["Uto9Bz-58765", "MB-0371", "Tarun Gurnani", "919953585882", "tarun.gurnani@metalbook.com", "SUPPLY_ADMIN", "EXECUTIVE", "UhfXss-3601, UOHLGF8wA, ULKJoqSVZ, UCvmx9smX", "Soumya Ranjan Manik", "OPERATIONS", "0", null, null, null, null, null, null, null, null, null, null, null, null, null], ["U0RG5T-7267", "MB-0210", "Ramesh", "917303430167", "ramesh@metalbook.co.in", "TENDERBOOK_ADMIN", "MANAGER", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "MARKETING", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UJUVCk-42417", "MB-0274", "Jatin Yadav", "918512874499", "jatin.yadav@metalbook.com", "TENDERBOOK_ADMIN", "MANAGER", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "SALES_TENDERBOOK", "0.05", null, null, "0", "0", "0", "0", "0", "0", "0.05", "0.05", "0.05", "0.05", "0.05"], ["UpzkBs-98342", "MB-0276", "Rahul Saini", "919711545890", "rahul.saini@metalbook.com", "TENDERBOOK_ADMIN", "EXECUTIVE", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "SALES_TENDERBOOK", "0", null, null, null, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"], ["UUCPsC-10723", "IN-0186", "Vishali", "916005525548", "dsa@gmail.com", "TENDERBOOK_ADMIN", "EXECUTIVE", "UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Nikhil Sirohi", "TECH", "0", null, null, null, null, null, null, null, null, null, null, null, null, "0"], ["Umr9S78xa", "MB-0035", "Kanam Kumar", "918492883493", "kanam.kumar@metalbook.co.in", "TOOL_ADMIN", "EXECUTIVE", "ULKJoqSVZ, UCvmx9smX", "Manish Bajaj", "HUMAN_RESOURCE_AND_ADMINISTRATION", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", null, "0", "0", "0"], ["US2HLf-5155", "MB-0157", "Mohan Ram Pat", "919899828262", "mohan@metalbook.co.in", "TOOL_ADMIN", "EXECUTIVE", "UCvmx9smY, UN6iDw-4214, ULKJoqSVZ, UCvmx9smX", "Pragati Tiwari", "MARKETING", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"]], "asOf": "2026-12-01"};
+</script>
+<script>
+(() => {
+  // Month columns such as "8/2025_target", in date order
+  const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const MONTHS = RAW.cols.map((c) => { const x = /^(\d{1,2})\/(\d{4})_target$/.exec(c); return x && { raw: c, m: +x[1], y: +x[2] }; })
+    .filter(Boolean).sort((a, b) => a.y - b.y || a.m - b.m)
+    .map((o) => ({ raw: o.raw, key: `m_${o.y}_${o.m}`, label: `${MN[o.m - 1]} ${o.y}`, col: `${MN[o.m - 1]} ${o.y} Target` }));
+  const salesInScope = (r) => r['Role'] === 'SALES_ADMIN' && !EDGE_ALL_CARDS.includes(r['User ID'])
+    && !SALES_HEAD_IDS.includes(r['User ID']) && !SOLAR_IDS.includes(r['User ID']) && !PRODUCT_IDS.includes(r['User ID']);
+  const noVal = (v) => v == null || String(v).trim() === '';
+  // Blank or 0 counts as missing, but only from the user's first month with an entry
+  const missedMonths = (r) => {
+    let started = false; const out = [];
+    for (const mo of MONTHS) {
+      const v = r[mo.col];
+      if (!noVal(v)) started = true;
+      if (started && (noVal(v) || Number(v) === 0)) out.push(mo.key);
+    }
+    return out;
+  };
+  const TYPES = [
+    { key: 'employee_code', label: 'Employee Code Missing', test: 'Employee Code' },
+    { key: 'full_name', label: 'Full Name Missing', test: 'Full Name' },
+    { key: 'mobile_number', label: 'Mobile Number Missing', test: 'Mobile Number' },
+    { key: 'email_id', label: 'Email ID Missing', test: 'Email ID' },
+    { key: 'role', label: 'Role Missing', test: 'Role' },
+    { key: 'sub_role', label: 'Sub Role Missing', test: 'Sub Role' },
+    { key: 'reporting_managers', label: 'Reporting Managers Missing', test: 'Reporting Managers' },
+    { key: 'manager_name', label: 'Manager Name Missing', test: 'Manager Name' },
+    { key: 'departments', label: 'Departments Missing', test: 'Departments' },
+    { key: 'sales_target', label: 'Sales Admin – Monthly Target Missing', test: 'Monthly Target', extra: true,
+      check: (r) => r['Role'] === 'SALES_ADMIN' && (blank(r['Monthly Target']) || Number(r['Monthly Target']) === 0),
+      buckets: [
+        { key: 'edge', n: 1, name: 'Edge Cases', note: 'Shared, demo and system accounts on the all-cards edge-case list. Not counted on the card.',
+          has: (r) => EDGE_ALL_CARDS.includes(r['User ID']) },
+        { key: 'heads', n: 2, name: 'Sales Heads', note: 'Sales heads on the fixed Sales Heads list. No individual target is expected, so they are not counted on the card.',
+          has: (r) => SALES_HEAD_IDS.includes(r['User ID']) },
+        { key: 'solar', n: 2, name: 'Solar', note: 'Sales admins on the Solar team. Not counted on the card.',
+          has: (r) => SOLAR_IDS.includes(r['User ID']) },
+        { key: 'product', n: 3, name: 'Product', note: 'Sales admins on the Product team. Not counted on the card.',
+          has: (r) => PRODUCT_IDS.includes(r['User ID']) },
+        { key: 'missing', n: 4, name: 'Missing', note: 'Sales admins in none of the groups above. These need a monthly target and are the count on the card.' },
+      ] },
+    { key: 'prev_targets', label: 'Sales Admin – Previous Months Target Missing', test: 'Monthly Target', extra: true, multi: true,
+      check: (r) => salesInScope(r) && missedMonths(r).length > 0,
+      buckets: MONTHS.map((mo) => ({ key: mo.key, name: mo.label, col: mo.col,
+        note: `Sales admins with no target (blank or 0) for ${mo.label}. Months before a user's first target entry are not counted. Edge cases, Sales Heads, Solar and Product users are left out.` })) },
+  ];
+  const MANDATORY = TYPES.filter((t) => !t.extra).map((t) => t.test);
+  const isMissing = (t, r) => (t.check ? t.check(r) : blank(r[t.test]));
+  const BUCKETS = [
+    { key: 'edge', n: 1, name: 'Edge Cases', note: 'Users on the edge-case list. A blank here is expected and is not counted on the card.' },
+    { key: 'missing', n: 2, name: 'Missing', note: 'Users not on the edge-case list. These need fixing.' },
+  ];
+  const COLS2 = ['User ID', 'Employee Code', 'Full Name', 'Mobile Number', 'Email ID', 'Role', 'Sub Role', 'Reporting Managers', 'Manager Name', 'Departments', 'Monthly Target'];
+
+  const rows = RAW.rows.map((r) => { const o = {}; RAW.cols.forEach((c, i) => { o[c] = r[i]; }); MONTHS.forEach((mo) => { o[mo.col] = o[mo.raw]; }); return o; });
+  const blank = (v) => v == null || String(v).trim() === '';
+  const nf = new Intl.NumberFormat('en-IN');
+  const fmtDate = (s) => {
+    const d = new Date(s + 'T00:00:00Z');
+    const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return isNaN(d) ? s : `${String(d.getUTCDate()).padStart(2, '0')} ${M[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  };
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const plural = (n) => (n === 1 ? 'user' : 'users');
+
+  $('asof').textContent = 'Data as of ' + fmtDate(RAW.asOf);
+
+  // Model
+  const isEdge = (t, r) => EDGE_ALL_CARDS.includes(r['User ID']) || (EDGE_CASES[t.key] || []).includes(r['User ID']) || (t.edgeIf ? t.edgeIf(r) : false);
+  const model = {};
+  for (const t of TYPES) {
+    const miss = rows.filter((r) => isMissing(t, r));
+    if (t.multi) {
+      const g = { missing: miss };
+      t.buckets.forEach((b) => { g[b.key] = miss.filter((r) => missedMonths(r).includes(b.key)); });
+      t.buckets = t.buckets.filter((b) => g[b.key].length > 0);
+      model[t.key] = g;
+    } else if (t.buckets) {
+      const g = {}; t.buckets.forEach((b) => { g[b.key] = []; });
+      for (const r of miss) { const b = t.buckets.find((x) => x.has && x.has(r)) || t.buckets.find((x) => x.key === 'missing'); g[b.key].push(r); }
+      model[t.key] = g;
+    } else {
+      model[t.key] = { edge: miss.filter((r) => isEdge(t, r)), missing: miss.filter((r) => !isEdge(t, r)) };
+    }
+  }
+  const needFix = rows.filter((r) => TYPES.some((t) => !t.extra && isMissing(t, r) && !isEdge(t, r)));
+  const s = $('summary');
+  s.append(el('span', '', ''), el('span', '', ''));
+  const [a, b] = s.children;
+  a.append(el('b', '', nf.format(rows.length)), document.createTextNode(' Active Users'));
+  b.append(el('b', '', nf.format(rows.length - needFix.length)), document.createTextNode(' Compliant'));
+
+  const state = { type: null, bucket: null, sort2: { f: 'Full Name', dir: 1 } };
+
+  // ---------- Navigation ----------
+  const nav = { stack: [{ type: null, bucket: null }], i: 0 };
+  const scrollToView = () => {
+    if (state.type) $('screen2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const go = (next) => {
+    const cur = nav.stack[nav.i];
+    const snap = { type: next.type ?? null, bucket: next.bucket ?? null };
+    if (snap.type === cur.type && snap.bucket === cur.bucket) return;
+    nav.stack = nav.stack.slice(0, nav.i + 1); nav.stack.push(snap); nav.i++;
+    Object.assign(state, snap); render(); scrollToView();
+  };
+  const step = (d) => {
+    const j = nav.i + d;
+    if (j < 0 || j >= nav.stack.length) return;
+    nav.i = j; Object.assign(state, nav.stack[j]); render(); scrollToView();
+  };
+  const resetAll = () => {
+    fstate.sig = null; state.sort2 = { f: 'Full Name', dir: 1 };
+    nav.stack = [{ type: null, bucket: null }]; nav.i = 0;
+    Object.assign(state, nav.stack[0]); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  $('navBack').addEventListener('click', () => step(-1));
+  $('navFwd').addEventListener('click', () => step(1));
+  $('navReset').addEventListener('click', resetAll);
+  document.addEventListener('keydown', (e) => {
+    if (!e.altKey) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  });
+  const bar = $('topbar');
+  window.addEventListener('scroll', () => bar.classList.toggle('stuck', window.scrollY > 4), { passive: true });
+
+  // ---------- Screen 1: cards ----------
+  const statusOf = (n) => (n === 0 ? 's-ok' : n <= WARN_MAX ? 's-warn' : 's-bad');
+  for (const t of TYPES) {
+    const n = model[t.key].missing.length;
+    const btn = el('button', 'card ' + statusOf(n));
+    btn.dataset.type = t.key;
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-label', `${t.label}: ${n} ${plural(n)}`);
+    btn.append(el('span', 'card-label', t.label), el('span', 'card-num', nf.format(n)),
+      el('span', 'card-sub', plural(n)));
+    btn.addEventListener('click', () => go({ type: state.type === t.key ? null : t.key }));
+    (t.extra ? $('cards2') : $('cards')).append(btn);
+  }
+
+  // ---------- Table helpers ----------
+  const numCol = (c) => c === 'Monthly Target' || / Target$/.test(c);
+  const sortRows = (list, s) => list.slice().sort((a, b) => {
+    const x = a[s.f], y = b[s.f];
+    if (numCol(s.f)) return ((Number(x) || 0) - (Number(y) || 0)) * s.dir;
+    return String(x ?? '').localeCompare(String(y ?? ''), 'en', { numeric: true }) * s.dir;
+  });
+  const buildHead = (table, cols, s, onSort) => {
+    const tr = el('tr');
+    for (const c of cols) {
+      const th = el('th', numCol(c) ? 'num' : '', c);
+      th.setAttribute('aria-sort', s.f === c ? (s.dir > 0 ? 'ascending' : 'descending') : 'none');
+      th.addEventListener('click', () => { s.dir = s.f === c ? -s.dir : 1; s.f = c; onSort(); });
+      tr.append(th);
+    }
+    table.tHead.replaceChildren(tr);
+  };
+  const cell = (r, c, t, hl) => {
+    const v = r[c];
+    if (MANDATORY.includes(c) && blank(v)) return el('td', 'miss', '(missing)');
+    if (t && t.extra && c === (hl || t.test)) return el('td', 'miss' + (numCol(c) ? ' num' : ''), blank(v) ? '(missing)' : v);
+    return el('td', numCol(c) ? 'num' : '', v ?? '');
+  };
+  const csv = (name, cols, list) => {
+    const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const text = [cols.join(','), ...list.map((r) => cols.map((c) => esc(r[c] ?? 'null')).join(','))].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name + '.csv';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+  // ---------- Filters (typed values wait for Apply) ----------
+  const BLANK = '__blank__';
+  const FILTERS = [
+    { f: 'Full Name', label: 'Full name', kind: 'text' },
+    { f: 'User ID', label: 'User ID', kind: 'text' },
+    { f: 'Role', label: 'Role', kind: 'select' },
+    { f: 'Sub Role', label: 'Sub role', kind: 'select' },
+    { f: 'Manager Name', label: 'Manager name', kind: 'select' },
+    { f: 'Departments', label: 'Departments', kind: 'select' },
+  ];
+  const fstate = { sig: null, v: {}, p: {}, ui: {} };
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const dirty = () => [...new Set([...Object.keys(fstate.v), ...Object.keys(fstate.p)])].some((k) => !same(fstate.v[k], fstate.p[k]));
+  const syncUI = () => {
+    for (const [f, u] of Object.entries(fstate.ui)) {
+      const v = fstate.p[f];
+      if (document.activeElement !== u.input) u.input.value = v == null ? '' : (u.kind === 'text' ? u.raw ?? v : v);
+      u.input.classList.toggle('on', v != null);
+    }
+    $('apply2').disabled = !dirty();
+  };
+  const applyFilters = () => { fstate.v = JSON.parse(JSON.stringify(fstate.p)); render(); };
+  let dlSeq = 0;
+  const buildFilters = (list, sig) => {
+    if (fstate.sig === sig) { syncUI(); return; }
+    fstate.sig = sig; fstate.v = {}; fstate.p = {}; fstate.ui = {};
+    $('filters2').replaceChildren(...FILTERS.map((d) => {
+      const lab = el('div', 'fld');
+      const cap = el('label', 'fld-cap', d.label);
+      lab.append(cap);
+      const vals = [...new Set(list.map((r) => (blank(r[d.f]) ? BLANK : r[d.f])))]
+        .sort((a, b) => String(a).localeCompare(String(b), 'en', { numeric: true }));
+      const fid = 'f_' + slug(d.f);
+      if (d.kind === 'select') {
+        const s = el('select'); s.id = fid; cap.htmlFor = fid;
+        s.append(new Option('All', ''), ...vals.map((v) => new Option(v === BLANK ? '(missing)' : v, v)));
+        s.addEventListener('change', () => { fstate.p[d.f] = s.value || null; syncUI(); });
+        fstate.ui[d.f] = { kind: 'select', input: s };
+        lab.append(s);
+      } else {
+        const id = 'dl' + (++dlSeq);
+        const i = el('input'); i.id = fid; cap.htmlFor = fid; i.type = 'search'; i.placeholder = 'Type or pick'; i.setAttribute('list', id); i.autocomplete = 'off';
+        const dl = el('datalist'); dl.id = id;
+        dl.append(...vals.filter((v) => v !== BLANK).map((v) => new Option(v)));
+        const u = { kind: 'text', input: i };
+        i.addEventListener('input', () => { const q = i.value.trim().toLowerCase(); u.raw = i.value; fstate.p[d.f] = q || null; syncUI(); });
+        i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyFilters(); } });
+        fstate.ui[d.f] = u;
+        lab.append(i, dl);
+      }
+      return lab;
+    }));
+    syncUI();
+  };
+  const passes = (r) => FILTERS.every((d) => {
+    const v = fstate.v[d.f];
+    if (v == null) return true;
+    const x = r[d.f];
+    if (d.kind === 'select') return v === BLANK ? blank(x) : x === v;
+    return String(x ?? '').toLowerCase().includes(v);
+  });
+  const activeCount = () => Object.values(fstate.v).filter((v) => v != null).length;
+
+  let view2 = [];
+  let cols2 = COLS2;
+
+  // ---------- Render ----------
+  function render() {
+    $('navBack').disabled = nav.i === 0;
+    $('navFwd').disabled = nav.i >= nav.stack.length - 1;
+    const t = TYPES.find((x) => x.key === state.type);
+    document.querySelectorAll('.card').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.type === state.type)));
+    $('screen2').hidden = !t;
+    if (!t) return;
+    const m = model[t.key];
+    $('crumb2').textContent = t.label;
+    $('title2').textContent = t.label;
+
+    const BK = (t.buckets || BUCKETS).filter((b) => b.key !== 'edge' || m.edge.length > 0);
+    const bName = (b) => b.name;
+    const bNote = (b) => b.note;
+    $('buckets').classList.toggle('wide', !!t.multi);
+    $('buckets').replaceChildren(...BK.map((b, bi) => {
+      const n = m[b.key].length;
+      const btn = el('button', 'bucket');
+      btn.setAttribute('aria-pressed', String(state.bucket === b.key));
+      const stat = el('span', 'bucket-stat');
+      stat.append(el('b', '', nf.format(n)), document.createTextNode(' ' + plural(n)));
+      btn.append(el('span', 'bucket-n', String(bi + 1)), el('span', 'bucket-name', bName(b)), stat);
+      btn.addEventListener('click', () => go({ type: state.type, bucket: b.key }));
+      return btn;
+    }));
+
+    const bucket = BK.find((b) => b.key === state.bucket);
+    $('pick').hidden = !!bucket;
+    $('table2wrap').hidden = !bucket;
+    if (!bucket) return;
+    const all = m[bucket.key];
+    buildFilters(all, `${t.key}|${bucket.key}`);
+    view2 = sortRows(all.filter(passes), state.sort2);
+    $('clear2').disabled = activeCount() === 0;
+    $('note2').textContent = bNote(bucket) + (activeCount() ? ` Showing ${nf.format(view2.length)} ${plural(view2.length)} that match the filters.` : '');
+    cols2 = bucket.col ? [...COLS2, bucket.col] : COLS2;
+    buildHead($('table2'), cols2, state.sort2, render);
+    $('table2').tBodies[0].replaceChildren(...view2.map((r) => {
+      const tr = el('tr');
+      cols2.forEach((c) => tr.append(cell(r, c, t, bucket.col)));
+      return tr;
+    }));
+    const empty = $('empty2');
+    empty.hidden = view2.length > 0;
+    empty.textContent = all.length === 0
+      ? (bucket.key === 'missing' ? 'Nothing to fix. Every user has this field, or is in one of the other groups.' : 'No users in this group.')
+      : 'No users match these filters.';
+  }
+
+  $('apply2').addEventListener('click', applyFilters);
+  $('clear2').addEventListener('click', () => { fstate.v = {}; fstate.p = {}; render(); });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-go="top"]')) go({}); });
+  $('dl2').addEventListener('click', () => {
+    const t = TYPES.find((x) => x.key === state.type);
+    csv(slug(`${t.label} ${state.bucket}`), cols2, view2);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
