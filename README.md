@@ -4,8 +4,6 @@ Six data quality dashboards, refreshed automatically from Metabase every day at 
 
 **https://snehaagrawal21.github.io/coe-dashboards/**
 
-Nobody needs to download or upload CSV files. GitHub does it every morning.
-
 ---
 
 ## How it works
