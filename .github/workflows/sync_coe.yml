@@ -1,0 +1,67 @@
+name: Sync COE Dashboards
+
+# One daily run for all 6 COE dashboards:
+#   1. Approval Matrix  -> your existing sync_dashboard.py (question 784, unchanged)
+#   2. the other 5      -> sync_coe.py (questions 844, 845, 650, 846, 840, 714, 725, 831, 836, 631)
+# If one dashboard fails, the others still update and the run shows a red cross.
+
+on:
+  schedule:
+    - cron: "30 4 * * *"   # every day at 10:00 AM IST (04:30 UTC)
+  workflow_dispatch:        # adds the "Run workflow" button
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dashboard-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests pandas
+
+      - name: Run python sync_dashboard.py (Approval Matrix)
+        id: approval
+        continue-on-error: true
+        env:
+          METABASE_API_KEY: ${{ secrets.METABASE_API_KEY }}
+          METABASE_CARD_ID: ${{ secrets.METABASE_CARD_ID }}
+        run: python sync_dashboard.py
+
+      - name: Run python sync_coe.py (other 5 dashboards)
+        id: coe
+        continue-on-error: true
+        env:
+          METABASE_API_KEY: ${{ secrets.METABASE_API_KEY }}
+        run: python sync_coe.py
+
+      - name: Save updated dashboards
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- '*.html'
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "Daily COE sync $(TZ=Asia/Kolkata date +%Y-%m-%d)"
+            git pull --rebase
+            git push
+          fi
+
+      - name: Report sync errors
+        if: steps.approval.outcome == 'failure' || steps.coe.outcome == 'failure'
+        run: |
+          echo "Approval Matrix step: ${{ steps.approval.outcome }}"
+          echo "Other 5 dashboards step: ${{ steps.coe.outcome }}"
+          echo "Open the failed step above to see why. Dashboards that failed keep their previous data."
+          exit 1
