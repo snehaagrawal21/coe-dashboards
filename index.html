@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Central of Excellence</title>
+<style>
+:root {
+  --tint:#ffffff; --edge:#e2e6ec; --accent:#e7eef6; --deep:#4a6a8c;
+  --bg:#f3f5f8; --surface:#ffffff; --ink:#2a2f3a; --muted:#6b7280; --line:#e3e6ee;
+  --focus:#7c8fd6; --err:#b4433b; color-scheme: light;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; }
+body { background:var(--bg); color:var(--ink); font-family:"Times New Roman", Times, Georgia, serif; }
+#home, .bar, .card, #back, #lock { text-transform:uppercase; }
+#home { max-width:960px; margin:0 auto; padding:56px 24px 64px; }
+h1 { font-family:"Times New Roman", Times, Georgia, serif; font-size:clamp(1.8rem, 3.6vw, 2.5rem); font-weight:700; letter-spacing:0.06em;
+  text-align:center; color:#3a4f66; margin:0 0 6px; }
+.sub { text-align:center; color:#7f8b99; font-size:1.1rem; letter-spacing:0.12em; margin:4px 0 0; }
+.sub + ul { margin-top:40px; }
+ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:14px; }
+.card { width:100%; display:grid; grid-template-columns:1fr auto; grid-template-areas:"name open";
+  align-items:center; gap:4px 20px; text-align:left; font:inherit; color:inherit; cursor:pointer;
+  background:var(--tint); border:1px solid var(--edge); box-shadow:0 1px 2px rgba(31,53,80,.05);
+  border-radius:10px; padding:22px 28px; transition:border-color .15s, box-shadow .15s; }
+.card:hover { border-color:#9fb2c9; box-shadow:0 4px 14px rgba(31,53,80,.08); }
+.card:focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
+.card-name { grid-area:name; font-size:1.35rem; font-weight:700; letter-spacing:0.05em; color:#3a4f66; }
+.card-open { grid-area:open; font-weight:600; color:var(--deep); background:var(--accent); border:1.5px solid #d3deea;
+  border-radius:999px; padding:8px 18px; letter-spacing:0.08em; font-size:.9rem; }
+#viewer { display:none; position:fixed; inset:0; flex-direction:column; background:var(--bg); }
+#viewer.on { display:flex; }
+.bar { display:flex; align-items:center; gap:16px; padding:10px 16px;
+  padding-top:calc(10px + env(safe-area-inset-top, 0px));
+  background:var(--surface); border-bottom:1px solid var(--line); }
+#back { font:inherit; font-weight:600; cursor:pointer; color:var(--deep); background:transparent;
+  border:1.5px solid #c3d1e0; border-radius:999px; padding:7px 16px; letter-spacing:0.06em; }
+#back:hover { background:var(--accent); }
+#back:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+#vname { font-weight:700; letter-spacing:0.05em; color:#3a4f66; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#frame { flex:1; width:100%; border:0; background:#fff; }
+#loading { position:absolute; inset:60px 0 0; display:none; align-items:center; justify-content:center;
+  color:var(--muted); font-size:1rem; text-transform:none; }
+#loading.on { display:flex; }
+/* password screen */
+#lock { display:none; min-height:100%; align-items:center; justify-content:center; padding:24px 16px; }
+#lock.on { display:flex; }
+.lock-box { width:100%; max-width:380px; background:var(--surface); border:1px solid var(--edge); border-radius:12px;
+  box-shadow:0 6px 24px rgba(31,53,80,.08); padding:32px 28px; text-align:center; }
+.lock-box h1 { font-size:1.6rem; margin-bottom:4px; }
+.lock-box .sub { font-size:.95rem; }
+.lock-box form { margin-top:28px; display:flex; flex-direction:column; gap:12px; }
+#pw { font:inherit; font-size:1rem; text-transform:none; letter-spacing:normal; padding:11px 14px; border:1.5px solid #c3d1e0;
+  border-radius:8px; background:#fff; color:var(--ink); }
+#pw:focus { outline:3px solid var(--focus); outline-offset:1px; border-color:var(--deep); }
+#unlock { font:inherit; font-weight:700; letter-spacing:0.08em; cursor:pointer; color:#fff; background:var(--deep);
+  border:0; border-radius:8px; padding:11px 14px; }
+#unlock:hover { filter:brightness(1.08); }
+#pwmsg { min-height:1.2em; margin:0; color:var(--err); font-size:.9rem; text-transform:none; letter-spacing:normal; }
+.locked #home, .locked #viewer { display:none !important; }
+@media (max-width:560px) {
+  #home { padding:36px 16px 48px; }
+  .card { grid-template-columns:1fr; grid-template-areas:"name" "open"; padding:20px; }
+  .card-open { justify-self:start; margin-top:10px; }
+}
+</style>
+</head>
+<body class="locked">
+<section id="lock" aria-label="Password">
+  <div class="lock-box">
+    <h1>Central of Excellence</h1>
+    <p class="sub">Data Quality Check</p>
+    <form id="pwform" autocomplete="off">
+      <input id="pw" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+      <button id="unlock" type="submit">Unlock</button>
+      <p id="pwmsg" role="alert"></p>
+    </form>
+  </div>
+</section>
+<main id="home">
+  <h1>Central of Excellence</h1>
+  <p class="sub">Data Quality Check</p>
+  <ul>
+    <li><button class="card" data-key="users" data-name="Users – Data Quality Check" data-src="users_data_quality_check.html">
+      <span class="card-name">Users</span>
+      <span class="card-open" aria-hidden="true">Open</span></button></li>
+    <li><button class="card" data-key="organisation" data-name="Organisations – Data Quality Check" data-src="organisation_data_quality_check.html">
+      <span class="card-name">Organisations</span>
+      <span class="card-open" aria-hidden="true">Open</span></button></li>
+    <li><button class="card" data-key="buyer" data-name="Buyers – Data Quality Check" data-src="buyer_data_quality_check.html">
+      <span class="card-name">Buyers</span>
+      <span class="card-open" aria-hidden="true">Open</span></button></li>
+    <li><button class="card" data-key="vendors" data-name="Vendors – Data Quality Check" data-src="vendor_data_quality_check.html">
+      <span class="card-name">Vendors</span>
+      <span class="card-open" aria-hidden="true">Open</span></button></li>
+    <li><button class="card" data-key="orders" data-name="Buyer Orders – Data Quality Check" data-src="order_invoice_data_quality_check.html">
+      <span class="card-name">Buyer Orders</span>
+      <span class="card-open" aria-hidden="true">Open</span></button></li>
+    <li><button class="card" data-key="approval" data-name="Approval Matrix – Dashboard" data-src="Approval_Matrix_Dashboard.html">
+      <span class="card-name">Approval Matrix</span>
+      <span class="card-open" aria-hidden="true">Open</span></button></li>
+  </ul>
+</main>
+<section id="viewer" aria-label="Dashboard">
+  <div class="bar"><button id="back" type="button">← All dashboards</button><span id="vname"></span></div>
+  <div id="loading">Opening dashboard…</div>
+  <iframe id="frame" title="Dashboard"></iframe>
+</section>
+<script>
+(function () {
+  /* ---------- Password: to change it, replace this line with the SHA-256 hash of the new password ---------- */
+  var LOCK_HASH = 'd51f8be50a17d7c6bc400dcfd192742bfc7eef3a6a8b7ad4d95fc42581c7ae99';
+  // The password is asked every time the page is opened or reloaded; nothing is remembered.
+  try { localStorage.removeItem('coe_unlocked'); } catch (e) {} // clear the flag older versions saved
+
+  var body = document.body, lock = document.getElementById('lock'), home = document.getElementById('home'),
+      viewer = document.getElementById('viewer'), frame = document.getElementById('frame'),
+      vname = document.getElementById('vname'), loading = document.getElementById('loading'), cards = {};
+  document.querySelectorAll('.card').forEach(function (c) {
+    cards[c.dataset.key] = c;
+    c.addEventListener('click', function () { location.hash = c.dataset.key; });
+  });
+
+  function sha256(text) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  function unlock() { body.classList.remove('locked'); lock.classList.remove('on'); route(); }
+
+  function route() {
+    if (body.classList.contains('locked')) return;
+    var c = cards[location.hash.slice(1)];
+    if (c) {
+      home.style.display = 'none'; viewer.classList.add('on');
+      vname.textContent = c.dataset.name; document.title = c.dataset.name;
+      loading.textContent = 'Opening dashboard…'; loading.classList.add('on');
+      // a fresh frame each time, so opening a dashboard never adds browser history of its own
+      var f = document.createElement('iframe');
+      f.id = 'frame'; f.title = 'Dashboard'; f.style.visibility = 'hidden';
+      f.onload = function () { loading.classList.remove('on'); f.style.visibility = 'visible'; };
+      f.src = c.dataset.src + '?v=' + Date.now(); // always the latest daily version
+      frame.replaceWith(f); frame = f;
+    } else {
+      viewer.classList.remove('on'); home.style.display = '';
+      var blank = document.createElement('iframe'); blank.id = 'frame'; blank.title = 'Dashboard';
+      frame.replaceWith(blank); frame = blank; document.title = 'Central of Excellence';
+    }
+  }
+
+  document.getElementById('pwform').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = document.getElementById('pwmsg'), pw = document.getElementById('pw');
+    if (!window.crypto || !crypto.subtle) { msg.textContent = 'Please open this page over https in an up-to-date browser.'; return; }
+    sha256(pw.value).then(function (h) {
+      if (h === LOCK_HASH) { pw.value = ''; msg.textContent = ''; unlock(); }
+      else { msg.textContent = 'Wrong password. Please try again.'; pw.select(); }
+    });
+  });
+  document.getElementById('back').addEventListener('click', function () {
+    history.pushState(null, '', location.pathname + location.search); route();
+  });
+  window.addEventListener('hashchange', route);
+
+  lock.classList.add('on'); document.getElementById('pw').focus();
+})();
+</script>
+</body>
+</html>
