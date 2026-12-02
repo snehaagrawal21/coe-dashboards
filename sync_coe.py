@@ -42,17 +42,48 @@ def fetch_csv(card_id):
 
 
 # Metabase sends a question's ORIGINAL column names to scripts, but a CSV downloaded from the
-# browser uses the column TITLES set in the question. Where a question has renamed titles, map the
-# original names to the titles the dashboards were built with. (A name is only renamed when the
-# title is not already present.)
+# browser uses the column TITLES set in the question. These rules map the original names to the
+# titles the dashboards were built with. A name is only renamed when the title is not already there.
+AGG = re.compile(r"^(?:(?:Sum|Max|Min|Avg|Average|Count|Distinct values) of )+")
+
+
+def _last_part(h):
+    """'Some Question - id → Sum of Max of amount' -> 'amount'."""
+    h = re.split(r"\s*(?:→|->)\s*", h)[-1]
+    return AGG.sub("", h).strip()
+
+
+def _joined(h):
+    return bool(re.search(r"(?:→|->)", h))
+
+
 RENAMES = {
-    650: {"original_invoice_number": "invoice_number"},
-    725: {"tenure_in_days": "tenure_in_days_system", "order_amount": "order_amount_before_tax",
-          "CM": "CM_before_tax", "marketing_expense": "marketing_expense_before_tax",
-          "credit_cost": "credit_cost_calculated", "logistic_cost": "logistic_cost_before_tax",
-          "ordered_weight": "ordered_weight (kg)", "NM": "NM_before_tax"},
+    650: [lambda h: "invoice_number" if h == "original_invoice_number" else None],
+    725: [lambda h: {"tenure_in_days": "tenure_in_days_system", "order_amount": "order_amount_before_tax",
+                     "CM": "CM_before_tax", "marketing_expense": "marketing_expense_before_tax",
+                     "credit_cost": "credit_cost_calculated", "logistic_cost": "logistic_cost_before_tax",
+                     "ordered_weight": "ordered_weight (kg)", "NM": "NM_before_tax"}.get(h)],
+    714: [lambda h: {"invoice_number": "buyer_invoice_number", "invoice_date": "buyer_invoice_date",
+                     "invoice_amount": "buyer_invoice_amount", "invoice_status": "buyer_invoice_status"}.get(h)],
+    # 831: plain CM / NM / MACC are the projected values; the joined '… → CM' columns are the actuals
+    831: [lambda h: {"CM": "projected_CM", "NM": "projected_NM", "MACC": "projected_MACC"}.get(h),
+          lambda h: ("actual_" + _last_part(h)) if _joined(h) and _last_part(h) in ("CM", "NM", "MACC") else None],
+    # 836: 'Sum of Sum of net_revenue' -> net_revenue, etc.
+    836: [lambda h: AGG.sub("", h) if AGG.match(h) else None],
+    # 846: '… → Max of outstanding_credit_limit' -> outstanding_credit_limit, '… → Sum of amount' -> total_credit_limit
+    846: [lambda h: ({"amount": "total_credit_limit"}.get(_last_part(h), _last_part(h))) if _joined(h) else None],
 }
 _TEXT_CACHE = {}
+
+
+def rename_header(card_id, head):
+    head = list(head)
+    for rule in RENAMES.get(card_id, []):
+        for i, h in enumerate(head):
+            new = rule(h)
+            if new and new != h and new not in head:
+                head[i] = new
+    return head
 
 
 def fetch_text(card_id):
@@ -61,8 +92,7 @@ def fetch_text(card_id):
         text = _download(card_id)
         lines = text.split("\n", 1)
         head = next(csv.reader(io.StringIO(lines[0])))
-        ren = RENAMES.get(card_id, {})
-        new = [ren[h] if h in ren and ren[h] not in head else h for h in head]
+        new = rename_header(card_id, head)
         if new != head:
             buf = io.StringIO()
             csv.writer(buf, lineterminator="").writerow(new)
