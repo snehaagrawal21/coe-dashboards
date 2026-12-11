@@ -2,13 +2,19 @@ name: Sync COE Dashboards
 
 # One daily run for all 6 COE dashboards:
 #   1. Approval Matrix  -> your existing sync_dashboard.py (question 784, unchanged)
-#   2. the other 5      -> sync_coe.py (questions 844, 845, 650, 846, 840, 714, 725, 831, 836, 631)
+#   2. the other 5      -> sync_coe.py (questions 844, 845, 650, 846, 840, 390, 714, 725, 831, 836, 631)
 # If one dashboard fails, the others still update and the run shows a red cross.
 
+# When it runs:
+#   - Main trigger: cron-job.org calls the "Run workflow" button every day at exactly 10:00 AM IST
+#     (GitHub's own timer started this 9 to 16 hours late in December 2026, so it is only a backup now).
+#   - Backup timers below, at odd minutes (GitHub is busiest on the hour and half hour). Times are UTC:
+#     02:23 UTC = 7:53 AM IST, 06:41 UTC = 12:11 PM IST. Extra runs are harmless: they just refresh again.
 on:
   schedule:
-    - cron: "30 4 * * *"   # every day at 10:00 AM IST (04:30 UTC)
-  workflow_dispatch:        # adds the "Run workflow" button
+    - cron: "23 2 * * *"   # backup: 7:53 AM IST
+    - cron: "41 6 * * *"   # backup: 12:11 PM IST
+  workflow_dispatch:        # the "Run workflow" button (also used by cron-job.org at 10:00 AM IST)
 
 permissions:
   contents: write
