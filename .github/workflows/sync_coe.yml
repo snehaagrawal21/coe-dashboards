@@ -3,6 +3,7 @@ name: Sync COE Dashboards
 # One daily run for all 6 COE dashboards:
 #   1. Approval Matrix  -> your existing sync_dashboard.py (question 784, unchanged)
 #   2. the other 5      -> sync_coe.py (questions 844, 845, 650, 846, 840, 390, 714, 725, 831, 836, 631)
+#   3. front page       -> coe_status.py reads each dashboard's Non Compliant count and writes it on its card
 # If one dashboard fails, the others still update and the run shows a red cross.
 
 # When it runs:
@@ -51,6 +52,14 @@ jobs:
           METABASE_API_KEY: ${{ secrets.METABASE_API_KEY }}
         run: python sync_coe.py
 
+      - name: Run python coe_status.py (front page status)
+        id: status
+        continue-on-error: true
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python coe_status.py
+
       - name: Save updated dashboards
         run: |
           git config user.name "github-actions[bot]"
@@ -65,9 +74,11 @@ jobs:
           fi
 
       - name: Report sync errors
-        if: steps.approval.outcome == 'failure' || steps.coe.outcome == 'failure'
+        if: steps.approval.outcome == 'failure' || steps.coe.outcome == 'failure' || steps.status.outcome == 'failure'
         run: |
           echo "Approval Matrix step: ${{ steps.approval.outcome }}"
           echo "Other 5 dashboards step: ${{ steps.coe.outcome }}"
-          echo "Open the failed step above to see why. Dashboards that failed keep their previous data."
+          echo "Front page status step: ${{ steps.status.outcome }}"
+          echo "Open the failed step above to see why. Dashboards that failed keep their previous data;"
+          echo "a front page note that could not be read is left blank."
           exit 1
